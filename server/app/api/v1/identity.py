@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_auth_context, get_client_ip, get_platform_db
+from app.api.deps import check_login_rate, get_auth_context, get_client_ip, get_platform_db
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limiter
 from app.core.security import verify_turnstile
@@ -70,9 +70,8 @@ async def login(
     platform_db: Session = Depends(get_platform_db),
 ):
     """Sign in; returns tokens and sets the session cookie for the hosted pages."""
-    settings = get_settings()
     ip = get_client_ip(request)
-    rate_limiter.check(f"login:{ip}", settings.rl_login_limit, settings.rl_login_window_seconds)
+    check_login_rate(ip, payload.email)
     await verify_turnstile(payload.captcha_token, ip)
     user, access_token, raw_refresh = identity_service.login_user(
         platform_db, payload.email, payload.password, payload.mfa_code
@@ -92,7 +91,7 @@ async def login(
         "access_token": access_token,
         "refresh_token": raw_refresh,
         "token_type": "bearer",
-        "expires_in": settings.jwt_access_token_expire_seconds,
+        "expires_in": get_settings().jwt_access_token_expire_seconds,
     }
 
 

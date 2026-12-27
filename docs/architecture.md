@@ -42,6 +42,7 @@ Accounts, plans, usage and billing always live in the platform database. Health 
 ## Tokens
 
 - People sign in with an email and password, or with Google. Passwords are hashed with Argon2, and refresh tokens change on every use.
+- Every way of signing in asks for the two-step code when the account has it on, and all of them share one limit on attempts, per address and per account.
 - Two-step sign-in keys are encrypted before they are saved, and backup codes are stored only as hashes.
 - Personal access tokens and OAuth tokens only reach routes that declare a scope, and only with that scope.
 - Third-party apps use the authorization code flow with PKCE, and the user sees which scopes an app asks for.

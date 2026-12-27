@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Two-step sign-in — Vhealth{% endblock %}
+{% block content %}
+<h1>Two-step sign-in</h1>
+<p class="sub">Enter the code from your authenticator app to finish signing in.</p>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+<form method="post" action="/account/two-step">
+  <label for="mfa_code">Code</label>
+  <input type="text" id="mfa_code" name="mfa_code" inputmode="numeric" required autofocus autocomplete="one-time-code">
+  <button type="submit">Continue</button>
+</form>
+<div class="footer">
+  <a href="/account/login" class="link">Back to sign in</a>
+</div>
+{% endblock %}

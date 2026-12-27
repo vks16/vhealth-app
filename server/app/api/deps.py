@@ -13,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 
+from app.core.config import get_settings
 from app.core.errors import VhealthError
 from app.core.rate_limit import rate_limiter
 from app.core.security import decode_access_token, ensure_utc, sha256_hex, utcnow
@@ -44,6 +45,17 @@ def get_client_ip(request: Request) -> str:
     if request.client and request.client.host:
         return request.client.host
     return "unknown"
+
+
+def check_login_rate(ip: str, email: str) -> None:
+    """Count one sign-in attempt, per address and per account; every sign-in form and endpoint shares both limits.
+
+    Raises VhealthError(429, "rate_limited") once either is used up.
+    """
+    settings = get_settings()
+    account = sha256_hex(email.strip().lower())
+    for key in (f"login:{ip}", f"login-account:{account}"):
+        rate_limiter.check(key, settings.rl_login_limit, settings.rl_login_window_seconds)
 
 
 def get_platform_db() -> Iterator[Session]:

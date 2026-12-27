@@ -14,9 +14,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_platform_db
+from app.api.deps import check_login_rate, get_client_ip, get_platform_db
 from app.core.config import get_settings
 from app.core.errors import VhealthError
+from app.core.security import verify_turnstile
 from app.models.domain import UserNutritionProfile
 from app.models.platform import User, UserStorageSettings, UsageMeter
 from app.schemas.identity import SignupRequest
@@ -62,6 +63,24 @@ def _error_text(exc: Exception) -> str:
     return getattr(exc, "message", None) or "Something went wrong. Try again."
 
 
+def _sign_in_form(request: Request, platform_db: Session, target: str, error: str | None = None, email: str | None = None):
+    """Render the sign-in form; it carries the captcha widget when CAPTCHA_ENABLED."""
+    settings = get_settings()
+    return _render(request, "login.html", {
+        "next": target, "error": error, "email": email, "google": bool(settings.google_client_id),
+        "captcha_site_key": settings.turnstile_site_key if settings.captcha_enabled else "",
+        "brand": branding_service.brand_for_next(platform_db, target),
+    })
+
+
+def _refused(page, exc: Exception):
+    """Mark a re-rendered form as 429 with ``Retry-After`` when the sign-in limit refused it."""
+    if isinstance(exc, VhealthError) and exc.status_code == 429:
+        page.status_code = 429
+        page.headers.update(exc.headers)
+    return page
+
+
 @router.get("/account/login", response_class=HTMLResponse)
 def login_page(
     request: Request, next: str | None = None, error: str | None = None,
@@ -71,8 +90,7 @@ def login_page(
     target = safe_next(next)
     if session_user(request, platform_db) is not None:
         return RedirectResponse(url=target, status_code=303)
-    return _render(request, "login.html", {"next": target, "error": error, "google": bool(get_settings().google_client_id),
-                                           "brand": branding_service.brand_for_next(platform_db, target)})
+    return _sign_in_form(request, platform_db, target, error)
 
 
 @router.post("/account/login")
@@ -82,16 +100,18 @@ async def login_submit(
     password: str = Form(...),
     mfa_code: str = Form(None),
     next: str = Form(None),
+    captcha_token: str = Form(None, alias="cf-turnstile-response"),
     platform_db: Session = Depends(get_platform_db),
 ):
     """Check the sign-in form, set the session cookie and continue to ``next`` (only same-site paths)."""
     target = safe_next(next)
     try:
+        ip = get_client_ip(request)
+        check_login_rate(ip, email)
+        await verify_turnstile(captcha_token, ip)
         _user, access_token, _raw_refresh = identity_service.login_user(platform_db, email, password, mfa_code or None)
     except Exception as exc:
-        return _render(request, "login.html", {"error": _error_text(exc), "next": target, "email": email,
-                                               "google": bool(get_settings().google_client_id),
-                                               "brand": branding_service.brand_for_next(platform_db, target)})
+        return _refused(_sign_in_form(request, platform_db, target, _error_text(exc), email), exc)
     response = RedirectResponse(url=target, status_code=303)
     set_session_cookie(response, access_token)
     return response
@@ -461,7 +481,7 @@ async def google_login(request: Request):
 
 @router.get("/account/google/callback")
 async def google_callback(request: Request, platform_db: Session = Depends(get_platform_db)):
-    """Finish Google sign-in: link or create the account and sign in."""
+    """Finish Google sign-in: link or create the account, then sign in or ask for the MFA code when enabled."""
     try:
         token = await oauth.google.authorize_access_token(request)
         userinfo = token.get("userinfo", {})
@@ -494,6 +514,7 @@ async def google_callback(request: Request, platform_db: Session = Depends(get_p
             # without verifying must not keep access (pre-account takeover).
             user.email_verified_at = datetime.datetime.now(datetime.timezone.utc)
             user.password_hash = None
+            platform_db.query(identity_service.MfaCredential).filter_by(user_id=user.id).delete()
             platform_db.commit()
             auth_service.revoke_all_sessions(platform_db, user.id, include_pats=True)
 
@@ -504,9 +525,47 @@ async def google_callback(request: Request, platform_db: Session = Depends(get_p
                 return RedirectResponse(url=f"/account/login?error={quote(exc.message)}", status_code=303)
         identity_service.link_oauth_account(platform_db, user, "google", userinfo.get("sub", ""), email)
 
+        if identity_service.confirmed_mfa(platform_db, user) is not None:
+            request.session["mfa_user_id"] = user.id
+            return RedirectResponse(url="/account/two-step", status_code=303)
         access_token, raw_refresh = identity_service._issue_session(platform_db, user)
         response = RedirectResponse(url=safe_next(request.session.pop("next", None)), status_code=303)
         set_session_cookie(response, access_token)
         return response
     except Exception:
         return RedirectResponse(url="/account/login?error=Google+sign-in+failed", status_code=303)
+
+
+def _pending_mfa_user(request: Request, platform_db: Session) -> User | None:
+    """The user Google signed in who still owes an MFA code (kept in the signed ``vh_flow`` cookie)."""
+    user_id = request.session.get("mfa_user_id")
+    return platform_db.query(User).filter(User.id == user_id).first() if user_id else None
+
+
+@router.get("/account/two-step", response_class=HTMLResponse)
+def two_step_page(request: Request, platform_db: Session = Depends(get_platform_db)):
+    """Ask for the MFA code after Google sign-in."""
+    if _pending_mfa_user(request, platform_db) is None:
+        return RedirectResponse(url="/account/login", status_code=303)
+    return _render(request, "two_step.html")
+
+
+@router.post("/account/two-step")
+def two_step_submit(
+    request: Request, mfa_code: str = Form(""), platform_db: Session = Depends(get_platform_db),
+):
+    """Check the MFA code after Google sign-in, set the session cookie and continue."""
+    user = _pending_mfa_user(request, platform_db)
+    if user is None:
+        return RedirectResponse(url="/account/login", status_code=303)
+    try:
+        check_login_rate(get_client_ip(request), user.email)
+        identity_service.require_active(user)
+        identity_service.check_mfa(platform_db, user, mfa_code)
+    except VhealthError as exc:
+        return _refused(_render(request, "two_step.html", {"error": exc.message}), exc)
+    access_token, _raw_refresh = identity_service._issue_session(platform_db, user)
+    request.session.pop("mfa_user_id")
+    response = RedirectResponse(url=safe_next(request.session.pop("next", None)), status_code=303)
+    set_session_cookie(response, access_token)
+    return response

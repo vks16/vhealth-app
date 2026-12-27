@@ -103,12 +103,13 @@ def register_user(platform_db: Session, payload: RegisterRequest) -> AuthTokenRe
 
 
 def login_user(platform_db: Session, payload: LoginRequest) -> AuthTokenResponse:
-    """Check email and password and return tokens. Raises VhealthError(401) on wrong credentials."""
+    """Check email, password and (when enabled) the MFA code and return tokens. Raises VhealthError(401) when one is wrong."""
     normalized_email = payload.email.strip().lower()
     user = platform_db.query(User).filter(User.email == normalized_email).first()
     if user is None or not verify_password(payload.password, user.password_hash):
         raise VhealthError(401, "invalid_credentials", "Invalid credentials")
     identity_service.require_active(user)
+    identity_service.check_mfa(platform_db, user, payload.mfa_code)
 
     storage = (
         platform_db.query(UserStorageSettings).filter(UserStorageSettings.user_id == user.id).first()

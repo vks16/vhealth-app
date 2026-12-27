@@ -34,10 +34,11 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    """Sign in with email and password (captcha when enabled)."""
+    """Sign in with email and password, plus an MFA code when enabled (captcha when enabled)."""
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
     captcha_token: str | None = None
+    mfa_code: str | None = None
 
 
 class RefreshRequest(BaseModel):

@@ -4,7 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.api.deps import AuthContext, get_auth_context, get_client_ip, get_platform_db, require_scope
+from app.api.deps import AuthContext, check_login_rate, get_auth_context, get_client_ip, get_platform_db, require_scope
 from app.core.config import get_settings
 from app.core.rate_limit import rate_limiter
 from app.core.security import verify_turnstile
@@ -48,9 +48,8 @@ async def login(
     platform_db: Session = Depends(get_platform_db),
 ) -> AuthTokenResponse:
     """Sign in with email and password; returns an access token and a rotating refresh token."""
-    settings = get_settings()
     ip = get_client_ip(request)
-    rate_limiter.check(f"login:{ip}", settings.rl_login_limit, settings.rl_login_window_seconds)
+    check_login_rate(ip, payload.email)
     await verify_turnstile(payload.captcha_token, ip)
     return auth_service.login_user(platform_db, payload)
 

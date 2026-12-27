@@ -12,6 +12,8 @@
   <input type="password" id="password" name="password" required autocomplete="current-password">
   <label for="mfa_code">MFA code (if enabled)</label>
   <input type="text" id="mfa_code" name="mfa_code" autocomplete="one-time-code">
+  {% if captcha_site_key %}<div class="cf-turnstile" data-sitekey="{{ captcha_site_key }}"></div>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>{% endif %}
   <button type="submit">Sign in</button>
 </form>
 {% if google %}

@@ -171,6 +171,30 @@ def verify_email(platform_db: Session, token: str) -> User:
     return user
 
 
+def confirmed_mfa(platform_db: Session, user: User) -> MfaCredential | None:
+    """The user's confirmed authenticator, or None when two-step sign-in is off."""
+    return platform_db.query(MfaCredential).filter(
+        MfaCredential.user_id == user.id, MfaCredential.confirmed_at.isnot(None)
+    ).first()
+
+
+def check_mfa(platform_db: Session, user: User, mfa_code: str | None) -> None:
+    """Refuse a sign-in without the right authenticator code; does nothing when two-step sign-in is off.
+
+    Every way of signing in calls this before it hands out a session.
+    Raises VhealthError(401, "mfa_required") without a code and (401, "invalid_mfa") for a wrong one.
+    """
+    mfa = confirmed_mfa(platform_db, user)
+    if mfa is None:
+        return
+    if not mfa_code:
+        raise VhealthError(401, "mfa_required", "MFA code required")
+    import pyotp
+
+    if not pyotp.TOTP(decrypt_secret(mfa.secret_encrypted)).verify(mfa_code, valid_window=1):
+        raise VhealthError(401, "invalid_mfa", "Invalid MFA code")
+
+
 def login_user(
     platform_db: Session, email: str, password: str, mfa_code: str | None = None
 ) -> tuple[User, str, str]:
@@ -185,17 +209,7 @@ def login_user(
         raise VhealthError(401, "invalid_credentials", "Invalid credentials")
     require_active(user)
 
-    # MFA check
-    mfa = platform_db.query(MfaCredential).filter(
-        MfaCredential.user_id == user.id, MfaCredential.confirmed_at.isnot(None)
-    ).first()
-    if mfa is not None:
-        if not mfa_code:
-            raise VhealthError(401, "mfa_required", "MFA code required")
-        import pyotp
-        totp = pyotp.TOTP(decrypt_secret(mfa.secret_encrypted))
-        if not totp.verify(mfa_code, valid_window=1):
-            raise VhealthError(401, "invalid_mfa", "Invalid MFA code")
+    check_mfa(platform_db, user, mfa_code)
 
     user.last_login_at = utcnow()
     platform_db.commit()
