@@ -1,0 +1,100 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${HOST_BIND_IP:-127.0.0.1}:${PORT:-8000}:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///./data/nutrition.db}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in server/.env}
+      REMOTE_DB_ENCRYPTION_KEY: ${REMOTE_DB_ENCRYPTION_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174}
+      CAPTCHA_ENABLED: ${CAPTCHA_ENABLED:-false}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://llm:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-ollama}
+      LLM_MODEL: ${LLM_MODEL:-qwen2.5:3b}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      REDIS_URL: ${REDIS_URL:-}
+      DEBUG: ${DEBUG:-false}
+    volumes:
+      - ./data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    profiles: ["postgres"]
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - max_connections=60
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vhealth}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vhealth}
+      POSTGRES_DB: ${POSTGRES_DB:-vhealth}
+    ports:
+      - "${HOST_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - vhealth_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vhealth} -d ${POSTGRES_DB:-vhealth}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    # entrypoint.sh always starts uvicorn, so the worker replaces it (migrations already ran in backend).
+    entrypoint: ["python", "-m", "app.worker"]
+    healthcheck:
+      disable: true
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-sqlite:///./data/nutrition.db}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in server/.env}
+      REMOTE_DB_ENCRYPTION_KEY: ${REMOTE_DB_ENCRYPTION_KEY:-}
+      WORKER_POLL_SECONDS: ${WORKER_POLL_SECONDS:-30}
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  llm:
+    image: ollama/ollama:latest
+    profiles: ["local-llm"]
+    ports:
+      - "${HOST_BIND_IP:-127.0.0.1}:${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - vhealth_ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    restart: unless-stopped
+
+volumes:
+  vhealth_pgdata:
+  vhealth_ollama:

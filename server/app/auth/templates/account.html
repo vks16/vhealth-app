@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}Your account — Vhealth{% endblock %}
+{% block extra_head %}<style>
+  .card { max-width: 640px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; }
+  .row small { display: block; color: var(--muted); font-size: 12px; }
+  .row form { margin: 0; }
+  .row button, .inline button { width: auto; padding: 6px 12px; font-size: 13px; }
+  button.danger { background: transparent; border: 1px solid #ef4444; color: #ef4444; }
+  .scopes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin-bottom: 12px; font-size: 13px; }
+  .scopes-grid label { display: flex; gap: 6px; align-items: center; color: var(--fg); margin: 0; }
+  .scopes-grid input { width: auto; margin: 0; }
+  code.token { display: block; word-break: break-all; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 13px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .top { display: flex; justify-content: space-between; align-items: flex-start; }
+  .top form button { width: auto; padding: 6px 12px; font-size: 13px; background: transparent; border: 1px solid var(--border); color: var(--fg); }
+</style>{% endblock %}
+{% block content %}
+<div class="top">
+  <div>
+    <h1>Your account</h1>
+    <p class="sub">{{ user.full_name }} · {{ user.email }}{% if not user.email_verified_at %} · <span class="error">email not verified</span>{% endif %}</p>
+  </div>
+  <form method="post" action="/account/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Sign out</button></form>
+</div>
+{% if error %}<div class="error">{{ error }}</div>{% endif %}
+
+<h2>Connected apps</h2>
+{% for app in apps %}
+<div class="row">
+  <div>{{ app.name }}<small>{{ app.scopes | join(", ") }} · <a class="link" href="/account/support?app={{ app.app_id }}">Get help</a></small></div>
+  <form method="post" action="/account/apps/{{ app.id }}/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="danger">Remove access</button></form>
+</div>
+{% else %}
+<p class="muted">No apps have access to your account.</p>
+{% endfor %}
+<p class="muted" style="margin-top:8px"><a class="link" href="/account/support">Help with an app</a>: your questions to the companies behind your apps.</p>
+
+<h2>API tokens</h2>
+<p class="muted">Personal access tokens let your own scripts and AI agents (MCP) use your account.</p>
+{% if new_token %}
+<div class="success">Token created. Copy it now; it is not shown again.</div>
+<code class="token" id="new-token">{{ new_token.token }}</code>
+{% endif %}
+{% for t in tokens %}
+<div class="row">
+  <div>{{ t.name }} <span class="muted">{{ t.token_prefix }}…</span><small>{{ t.scopes | join(", ") }}{% if t.expires_at %} · expires {{ t.expires_at.strftime("%Y-%m-%d") }}{% endif %}</small></div>
+  <form method="post" action="/account/tokens/{{ t.id }}/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="danger">Revoke</button></form>
+</div>
+{% else %}
+<p class="muted">No tokens yet.</p>
+{% endfor %}
+
+<h2>Create a token</h2>
+<form method="post" action="/account/tokens">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="token-name">Name</label>
+  <input type="text" id="token-name" name="name" required maxlength="120" placeholder="Claude Desktop">
+  <div class="scopes-grid">
+    {% for code, label in token_scopes %}
+    <label><input type="checkbox" name="scopes" value="{{ code }}" {% if code == "mcp" %}checked{% endif %}> {{ label }}</label>
+    {% endfor %}
+  </div>
+  <label for="token-days">Expires after (days)</label>
+  <input type="number" id="token-days" name="expires_in_days" value="90" min="1" max="3650">
+  <button type="submit">Create token</button>
+</form>
+
+<h2>Disable your account</h2>
+<p class="muted">Signs you out everywhere and stops your apps and tokens. Your data is kept: to use the account again, email us and we'll turn it back on.</p>
+<form method="post" action="/account/disable">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  {% if has_password %}<label for="disable-password">Your password</label>
+  <input type="password" id="disable-password" name="password" required autocomplete="current-password">{% endif %}
+  <button type="submit" class="danger">Disable account</button>
+</form>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Help with an app — Vhealth{% endblock %}
+{% block extra_head %}<style>
+  .card { max-width: 640px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 14px; color: var(--fg); text-decoration: none; }
+  .row small { display: block; color: var(--muted); font-size: 12px; }
+  .badge { font-size: 12px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 8px; color: var(--muted); white-space: nowrap; }
+  select, textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); margin-bottom: 16px; font-size: 14px; font-family: inherit; }
+  .muted { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+</style>{% endblock %}
+{% block content %}
+<a class="link" href="/account">← Your account</a>
+<h1 style="margin-top:12px">Help with an app</h1>
+<p class="sub">Questions about an app go to the company that makes it. They answer here and by email.</p>
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+
+<h2>Your requests</h2>
+{% for t in tickets %}
+<a class="row" href="/account/support/{{ t.public_id }}">
+  <div>{{ t.subject }}<small>{{ t.app_name }} · {{ t.public_id }}</small></div>
+  <span class="badge">{{ t.status }}</span>
+</a>
+{% else %}
+<p class="muted">No requests yet.</p>
+{% endfor %}
+
+<h2>Ask for help</h2>
+{% if apps %}
+<form method="post" action="/account/support">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="app">App</label>
+  <select id="app" name="app_id" required>
+    {% for a in apps %}<option value="{{ a.id }}" {% if a.id == selected_app %}selected{% endif %}>{{ a.name }} (by {{ a.org_name }})</option>{% endfor %}
+  </select>
+  <label for="subject">Subject</label>
+  <input type="text" id="subject" name="subject" required maxlength="300" value="{{ subject or '' }}">
+  <label for="body">Message</label>
+  <textarea id="body" name="body" rows="5" required maxlength="20000">{{ body or '' }}</textarea>
+  <p class="muted">Your message and your email address ({{ user.email }}) go to the company behind the app.</p>
+  <button type="submit">Send</button>
+</form>
+{% else %}
+<p class="muted">Connect an app to your account first; then you can write to the company behind it here.</p>
+{% endif %}
+{% endblock %}

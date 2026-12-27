@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Verify email — Vhealth{% endblock %}
+{% block content %}
+<h1>Verify your email</h1>
+{% if success %}
+<p class="success">Your email has been verified. You can now sign in.</p>
+<p class="sub"><a href="{{ console_url() }}" class="link">Open the developer console</a></p>
+{% elif error %}
+<p class="error">{{ error }}</p>
+{% else %}
+<p class="sub">Check your inbox for a verification link.</p>
+{% if continue_url %}<p class="sub">After verifying, <a href="{{ continue_url }}" class="link">continue to sign in</a>.</p>{% endif %}
+{% endif %}
+<div class="footer">
+  <a href="/account/login" class="link">Sign in</a>
+</div>
+{% endblock %}

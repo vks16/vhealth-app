@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}{{ ticket.subject }} — Vhealth{% endblock %}
+{% block extra_head %}<style>
+  .card { max-width: 640px; }
+  .msg { border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin-bottom: 12px; font-size: 14px; }
+  .msg.theirs { border-color: var(--accent); }
+  .msg small { display: block; color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .msg p { white-space: pre-wrap; overflow-wrap: anywhere; }
+  textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--fg); margin-bottom: 16px; font-size: 14px; font-family: inherit; }
+</style>{% endblock %}
+{% block content %}
+<a class="link" href="/account/support">← Help with an app</a>
+<h1 style="margin-top:12px">{{ ticket.subject }}</h1>
+<p class="sub">{{ ticket.app_name }} by {{ ticket.org_name }} · {{ ticket.public_id }} · {{ ticket.status }}{% if ticket.escalated_at %} · VHealth support is helping{% endif %}</p>
+{% if error %}<div class="error" role="alert">{{ error }}</div>{% endif %}
+<ol style="list-style:none" aria-label="Messages">
+  {% for m in ticket.messages %}
+  <li class="msg {% if m.author_type != 'customer' %}theirs{% endif %}">
+    <small>{% if m.author_type == 'customer' %}You{% elif m.author_type == 'organization' %}{{ ticket.org_name }}{% else %}VHealth support{% endif %} · {{ m.created_at[:16].replace('T', ' ') }} UTC</small>
+    <p>{{ m.body_text }}</p>
+  </li>
+  {% endfor %}
+</ol>
+<form method="post" action="/account/support/{{ ticket.public_id }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label for="body">Reply</label>
+  <textarea id="body" name="body" rows="4" required maxlength="20000"></textarea>
+  <button type="submit">Send reply</button>
+</form>
+{% endblock %}

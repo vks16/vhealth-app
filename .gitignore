@@ -1,0 +1,34 @@
+# Build & runtime outputs
+dist/
+node_modules/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Local SQLite databases & data volumes
+data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+*.egg-info/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+
+# TypeScript incremental build info (tsc -b)
+*.tsbuildinfo

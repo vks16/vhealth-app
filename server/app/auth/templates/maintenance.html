@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Under maintenance — Vhealth{% endblock %}
+{% block extra_head %}
+<style>
+  .note { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; font-size: 14px; }
+</style>
+{% endblock %}
+{% block content %}
+<h1>Under maintenance</h1>
+<p class="sub">Vhealth is down for maintenance. We'll be back soon.</p>
+{% if note %}<p class="note">{{ note }}</p>{% endif %}
+{% endblock %}
