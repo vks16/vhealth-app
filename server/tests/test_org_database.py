@@ -6,7 +6,7 @@ import socket
 
 from sqlalchemy import create_engine, text
 
-from app.core.security import encrypt_dsn
+from app.core.security import encrypt_secret
 from app.models.domain import MealLog
 from app.models.organization import Organization
 from app.models.pricing import Plan, PlanVersion
@@ -75,7 +75,7 @@ def test_app_data_lives_in_the_organizations_database(oauth_env, db_session, tmp
     app, org_id, _ = _dev_app(client, ["nutrition:read", "nutrition:write", "mcp"])
     customer_db = tmp_path / "org.db"
     # A file the URL checks would refuse: this exercises the routing, not the validation.
-    db_session.get(Organization, org_id).database_url_encrypted = encrypt_dsn(f"sqlite:///{customer_db}")
+    db_session.get(Organization, org_id).database_url_encrypted = encrypt_secret(f"sqlite:///{customer_db}")
     db_session.commit()
 
     url = _authorize_url(app["client_id"], scope="nutrition:read nutrition:write mcp")

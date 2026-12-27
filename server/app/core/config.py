@@ -170,7 +170,7 @@ class Settings(BaseSettings):
 
     @property
     def effective_fernet_key(self) -> bytes:
-        """Key for encrypting customer database URLs: REMOTE_DB_ENCRYPTION_KEY, or one derived from JWT_SECRET."""
+        """Key for encrypting stored secrets (customer database URLs, two-step sign-in keys): REMOTE_DB_ENCRYPTION_KEY, or one derived from JWT_SECRET."""
         raw = self.remote_db_encryption_key.strip()
         if raw:
             return raw.encode("utf-8")

@@ -1,4 +1,4 @@
-"""Passwords, tokens, encryption of customer database URLs, URL safety checks and Turnstile captcha."""
+"""Passwords, tokens, encryption of stored secrets, URL safety checks and Turnstile captcha."""
 from __future__ import annotations
 
 import hashlib
@@ -107,19 +107,19 @@ def decode_access_token(token: str) -> dict[str, Any]:
     return payload
 
 
-def encrypt_dsn(dsn: str) -> str:
-    """Encrypt a customer database URL for storage (Fernet)."""
+def encrypt_secret(value: str) -> str:
+    """Encrypt a value that must be readable again (customer database URL, two-step sign-in key) for storage (Fernet)."""
     fernet = Fernet(get_settings().effective_fernet_key)
-    return fernet.encrypt(dsn.encode("utf-8")).decode("utf-8")
+    return fernet.encrypt(value.encode("utf-8")).decode("utf-8")
 
 
-def decrypt_dsn(ciphertext: str) -> str:
-    """Decrypt a stored customer database URL."""
+def decrypt_secret(ciphertext: str) -> str:
+    """Decrypt a value stored with :func:`encrypt_secret`."""
     fernet = Fernet(get_settings().effective_fernet_key)
     try:
         return fernet.decrypt(ciphertext.encode("utf-8")).decode("utf-8")
     except InvalidToken as exc:
-        raise VhealthError(500, "storage_config_error", "Failed to decrypt remote database credentials") from exc
+        raise VhealthError(500, "storage_config_error", "A stored secret can't be decrypted: the encryption key has changed") from exc
 
 
 def validate_remote_sql_url(raw_url: str) -> str:

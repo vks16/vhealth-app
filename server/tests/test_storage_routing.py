@@ -18,7 +18,7 @@ def test_local_sqlite_mode_is_gone(client):
 def test_remote_sql_routing_keeps_data_out_of_the_platform(client, db_session, tmp_path):
     """Writes for a remote_sql account land in that database, not the platform's (tables created on first use)."""
     from sqlalchemy import create_engine, text
-    from app.core.security import encrypt_dsn
+    from app.core.security import encrypt_secret
 
     user = register_user(client, "remote-route@example.com", "StrongPass123!")
     h = auth_headers(user["access_token"])
@@ -26,7 +26,7 @@ def test_remote_sql_routing_keeps_data_out_of_the_platform(client, db_session, t
     # Point at a file the public-host check would refuse; this exercises the routing, not the URL validation.
     row = db_session.query(UserStorageSettings).filter(UserStorageSettings.user_id == user["user"]["id"]).first()
     row.storage_mode = "remote_sql"
-    row.remote_database_url_encrypted = encrypt_dsn(f"sqlite:///{customer_db}")
+    row.remote_database_url_encrypted = encrypt_secret(f"sqlite:///{customer_db}")
     db_session.commit()
 
     m = client.post("/api/v1/meals/nutrients", headers=h, json={"calories_kcal": 410, "label": "BYO smoothie"})

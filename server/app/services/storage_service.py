@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import VhealthError
 from app.core.security import (
-    decrypt_dsn,
+    decrypt_secret,
     validate_remote_sql_url,
 )
 from app.db.session import get_byo_session_factory
@@ -100,7 +100,7 @@ def open_domain_session(platform_db: Session, user_id: int, org_id: int | None =
         if not settings.remote_database_url_encrypted:
             raise VhealthError(500, "storage_config_error", "remote_sql credentials are missing")
         encrypted = settings.remote_database_url_encrypted
-    byo_db = get_byo_session_factory(decrypt_dsn(encrypted))()
+    byo_db = get_byo_session_factory(decrypt_secret(encrypted))()
     try:
         yield byo_db, "remote_sql"
     finally:

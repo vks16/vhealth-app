@@ -112,3 +112,34 @@ def test_password_reset(client):
     assert new.status_code == 200
     # A reset link works once.
     assert client.post("/api/v1/account/reset-password", json={"token": token, "new_password": "Other123!x"}).status_code == 400
+
+
+def test_two_step_key_is_encrypted_and_sign_in_needs_a_code(client, db_session):
+    import json
+
+    import pyotp
+
+    from app.core.security import decrypt_secret
+    from app.models.identity import MfaCredential
+
+    creds = {"email": "twostep@example.com", "password": "StrongPass123!"}
+    assert client.post("/api/v1/account/signup", json={**creds, "full_name": "Two Step"}).status_code == 201
+
+    def sign_in(**extra):
+        return client.post("/api/v1/account/login", json={**creds, **extra})
+
+    h = {"Authorization": f"Bearer {sign_in().json()['access_token']}"}
+    enrolled = client.post("/api/v1/account/mfa/enroll", headers=h).json()
+
+    # Neither the key nor a backup code can be read from the saved row.
+    saved = db_session.query(MfaCredential).one()
+    assert enrolled["secret"] not in saved.secret_encrypted
+    assert decrypt_secret(saved.secret_encrypted) == enrolled["secret"]
+    hashes = json.dumps(saved.recovery_codes_hash_json)
+    assert len(enrolled["recovery_codes"]) == 10 and not any(c in hashes for c in enrolled["recovery_codes"])
+
+    code = pyotp.TOTP(enrolled["secret"]).now
+    assert client.post("/api/v1/account/mfa/confirm", headers=h, json={"code": code()}).status_code == 200
+    assert sign_in().json()["error"]["code"] == "mfa_required"
+    assert sign_in(mfa_code="not-it").json()["error"]["code"] == "invalid_mfa"
+    assert sign_in(mfa_code=code()).status_code == 200

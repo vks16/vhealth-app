@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.errors import VhealthError
 from app.core.security import (
+    decrypt_secret,
+    encrypt_secret,
     ensure_utc,
     hash_password,
     sha256_hex,
@@ -191,7 +193,7 @@ def login_user(
         if not mfa_code:
             raise VhealthError(401, "mfa_required", "MFA code required")
         import pyotp
-        totp = pyotp.TOTP(mfa.secret_encrypted)
+        totp = pyotp.TOTP(decrypt_secret(mfa.secret_encrypted))
         if not totp.verify(mfa_code, valid_window=1):
             raise VhealthError(401, "invalid_mfa", "Invalid MFA code")
 
@@ -326,7 +328,7 @@ def enroll_mfa(platform_db: Session, user: User) -> tuple[str, str, list[str]]:
     cred = MfaCredential(
         user_id=user.id,
         type="totp",
-        secret_encrypted=secret,  # stored as is; encrypting it with the Fernet key is still to do
+        secret_encrypted=encrypt_secret(secret),
         recovery_codes_hash_json=recovery_hashes,
     )
     platform_db.add(cred)
@@ -343,7 +345,7 @@ def confirm_mfa(platform_db: Session, user: User, code: str) -> None:
     ).first()
     if cred is None:
         raise VhealthError(404, "not_found", "No pending MFA enrollment")
-    totp = pyotp.TOTP(cred.secret_encrypted)
+    totp = pyotp.TOTP(decrypt_secret(cred.secret_encrypted))
     if not totp.verify(code, valid_window=1):
         raise VhealthError(401, "invalid_mfa", "Invalid MFA code")
     cred.confirmed_at = utcnow()

@@ -51,7 +51,7 @@ python3 -c "import secrets; print(secrets.token_urlsafe(48))"
 docker compose up --build
 ```
 
-The API is then at `http://localhost:8000`, with interactive docs at `/docs` and the MCP endpoint at `/mcp`. The server doesn't start without a `JWT_SECRET`.
+The API is then at `http://localhost:8000`, with interactive docs at `/docs` and the MCP endpoint at `/mcp`. The server doesn't start without a `JWT_SECRET`. Keep it safe: unless you set `REMOTE_DB_ENCRYPTION_KEY`, it also protects the encrypted values in the database, such as two-step sign-in keys.
 
 To use a local model, start Ollama with `docker compose --profile local-llm up --build` and pull the model once:
 

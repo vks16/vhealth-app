@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_platform_db, require_platform_role
 from app.core.config import get_settings
 from app.core.errors import VhealthError
-from app.core.security import decrypt_dsn, encrypt_dsn, utcnow
+from app.core.security import decrypt_secret, encrypt_secret, utcnow
 from app.models.organization import Organization, OrganizationInvite, OrganizationMember
 from app.models.billing import Order, Subscription
 from app.models.oauth import DeveloperApp
@@ -71,7 +71,7 @@ class OrgDatabaseRequest(BaseModel):
 def _database_host(org: Organization) -> str | None:
     """The host of the organization's own database (never the URL or password), or None."""
     from sqlalchemy.engine import make_url
-    return make_url(decrypt_dsn(org.database_url_encrypted)).host if org.database_url_encrypted else None
+    return make_url(decrypt_secret(org.database_url_encrypted)).host if org.database_url_encrypted else None
 
 
 class AssignOwnerRequest(BaseModel):
@@ -297,7 +297,7 @@ def set_org_database(
         raise VhealthError(409, "plan_feature_required",
                            "This organization's plan doesn't include its own database (Scale or Enterprise).",
                            details={"feature": "own_database"})
-    org.database_url_encrypted = encrypt_dsn(storage_service.check_database(payload.url))
+    org.database_url_encrypted = encrypt_secret(storage_service.check_database(payload.url))
     audit_service.record(platform_db, "user", ctx.user.id, "org_database_set", target_type="organization",
                          target_id=org_id, org_id=org_id, after={"host": _database_host(org)})
     platform_db.commit()
